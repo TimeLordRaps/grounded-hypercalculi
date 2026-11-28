@@ -11,6 +11,14 @@ That makes it incomplete against real Metamath databases, which is the direction
 a proof checker can afford to be wrong in. It is not permitted to be wrong in
 the other: see ``verify_proof`` for the four defects that let it certify ``|- F.``
 and ``tests/test_proof_verifier_soundness.py`` for the attacks that pin them.
+
+Provenance note (grounding, not a proof): the reflexive self-quotation
+``t = Quote(t)`` surfaced by ``QuotationNode.self_quoting`` is the
+Language-Calculus surface of the reflection operation whose derivation-level
+ground now lives in hypermath's L4 self-kernel
+(``Hypermath.L4Compositional.reflectionEntry``). The grammar machinery is here;
+the reflection's place in the derivation order is grounded in hypermath. This
+module does not import hypermath and asserts no proof of that grounding.
 """
 
 from __future__ import annotations
@@ -143,7 +151,15 @@ class QuotationNode:
 
     @classmethod
     def self_quoting(cls, label: str = "self") -> QuotationNode:
-        """Create a reflexive quotation node: t = Quote(t)."""
+        """Create a reflexive quotation node: t = Quote(t).
+
+        This reflexive self-quotation is the Language-Calculus surface of the
+        reflection operation whose derivation-level ground lives in hypermath's
+        L4 self-kernel (``Hypermath.L4Compositional.reflectionEntry``). The
+        grammar machinery is here; the reflection's place in the derivation
+        order is grounded in hypermath. This is a provenance/grounding note,
+        not a proof: no hypermath import exists here and none is claimed.
+        """
         return cls(label=label, is_reflexive=True)
 
 
