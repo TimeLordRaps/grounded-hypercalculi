@@ -521,3 +521,121 @@ def test_malformed_dispositions_are_refused() -> None:
         gc.capacities_after(mixed()[1], {"stranger": ONE})
     with pytest.raises(ValueError):
         gc.capacities_after(mixed()[1], giver_return=Q(-1))
+
+
+# receptiveness and recalcitrance: how a capacity answers love received
+# --------------------------------------------------------------------------
+
+
+def test_receptiveness_reads_the_declared_cases() -> None:
+    # A lift of 1 doubles the average: capacity 1 goes to 2.
+    assert gc.respond(ONE, ONE) == Q(2)
+    assert gc.respond(ONE, ONE, HALF) == Q(3, 2)
+    assert gc.respond(ONE, ONE, Q(2)) == Q(3)
+    # "some go from lets say capacity 2 to 1": the mirror of doubling.
+    assert gc.respond(Q(2), ONE, Q(-1)) == ONE
+    assert gc.receptiveness_between(Q(2), ONE, ONE) == Q(-1)
+    assert gc.receptiveness_between(ONE, Q(2), ONE) == ONE
+    names = {Q(-1): gc.RECALCITRANT, ZERO: gc.NARCISSISTIC, HALF: gc.NARCISSISTIC, ONE: gc.SELF_AWARE, Q(2): gc.COMPOUNDING}
+    for receptiveness, name in names.items():
+        assert gc.disposition_of_receptiveness(receptiveness) == name
+    # Reading a receptiveness back from the change it made, and zero stays out of reach.
+    for capacity, lift, receptiveness in product(
+        (HALF, ONE, Q(7, 3)), (Q(1, 4), ONE, Q(5)), (Q(-9), Q(-1), Q(-1, 3), ZERO, HALF, ONE, Q(4))
+    ):
+        after = gc.respond(capacity, lift, receptiveness)
+        assert after > ZERO
+        assert gc.receptiveness_between(capacity, after, lift) == receptiveness
+        assert sign(after - capacity) == sign(receptiveness)
+    # At receptiveness from 0 to 1 this is the resonance the network already has.
+    for share in (ZERO, Q(1, 3), Q(5, 6), ONE):
+        assert gc.respond(Q(3), HALF, share) == raised(Q(3), HALF, share)
+
+
+def test_a_group_whose_average_answer_is_one_can_hold_one_who_falls() -> None:
+    group = (Q(2), Q(2), Q(3, 2), Q(3, 2), ONE, ONE, ONE, HALF, HALF, Q(-1))
+    assert sum(group, ZERO) / Q(len(group)) == ONE
+    after = [gc.respond(Q(2), ONE, receptiveness) for receptiveness in group]
+    assert after == [Q(6), Q(6), Q(5), Q(5), Q(4), Q(4), Q(4), Q(3), Q(3), ONE]
+    assert sum(1 for capacity in after if capacity > Q(2)) == 9
+    assert sum(1 for capacity in after if capacity < Q(2)) == 1
+    # The average capacity a little more than doubles: a fall by ratio is smaller than the rise it mirrors.
+    assert sum(after, ZERO) / Q(len(after)) == Q(41, 10)
+
+
+def test_recalcitrance_is_what_must_be_offered_for_each_unit_taken_in() -> None:
+    assert gc.recalcitrance(Q(2)) == HALF
+    assert gc.recalcitrance(ONE) == ONE
+    assert gc.recalcitrance(HALF) == Q(2)
+    assert gc.recalcitrance(ZERO) is OMEGA
+    assert gc.recalcitrance(Q(-1)) == Q(-1)
+    # Where it is positive, a larger offer overcomes it: offer the target times the recalcitrance.
+    for receptiveness in (Q(1, 10), HALF, Q(5, 6)):
+        needed = offer_needed(ONE, receptiveness)
+        assert needed == gc.recalcitrance(receptiveness)
+        assert gc.respond(ONE, needed, receptiveness) == Q(2)
+    # Where receptiveness is negative no offer raises, and a larger one lowers further.
+    falls = [gc.respond(ONE, lift, Q(-1)) for lift in (Q(1, 2), ONE, Q(2), Q(10))]
+    assert falls == [Q(2, 3), HALF, Q(1, 3), Q(1, 11)]
+    assert all(later < earlier for earlier, later in zip(falls, falls[1:]))
+
+
+def test_an_even_offer_separates_those_who_answer_it_differently() -> None:
+    after = {r: gc.reached(ONE, ONE, r, 3) for r in (Q(2), ONE, HALF, Q(-1))}
+    assert after == {Q(2): Q(27), ONE: Q(8), HALF: Q(27, 8), Q(-1): Q(1, 8)}
+    assert gc.goal_gap(ONE, ONE, Q(-1), 3) == Q(64)
+    # Between 0 and 1 this is the separation already found for a gap in resonance.
+    for lift, share, rounds in product((HALF, ONE, Q(3)), (Q(1, 3), Q(5, 6), ONE), (1, 2, 5)):
+        assert gc.goal_gap(lift, ONE, share, rounds) == gap_after(lift, ONE, rounds, share)
+    assert gc.goal_gap(HALF, ONE, Q(5, 6), 1) == separation_factor(HALF, ONE, Q(5, 6)) == Q(18, 17)
+
+
+def test_the_capacity_reached_is_independent_of_receptiveness_only_where_nothing_comes_from_others() -> None:
+    answers = (Q(-2), Q(-1, 2), ZERO, HALF, ONE, Q(3))
+    for self_lift, rounds in product((ZERO, HALF, Q(10)), (1, 4)):
+        # Nothing offered: every receptiveness reaches the same capacity.
+        assert len({gc.reached(ONE, ZERO, r, rounds, self_lift) for r in answers}) == 1
+        for lift in (Q(1, 4), ONE, Q(6)):
+            # Something offered: no two receptivenesses reach the same capacity, whatever the self lift.
+            assert len({gc.reached(ONE, lift, r, rounds, self_lift) for r in answers}) == len(answers)
+            for r in answers:
+                assert gc.goal_gap(lift, r, r, rounds, self_lift) == ONE
+    # A self lift brings one round's gap toward 1 and never to it.
+    gaps = [gc.goal_gap(ONE, ONE, HALF, 1, self_lift) for self_lift in (ZERO, ONE, Q(10), Q(1000))]
+    assert gaps == [Q(4, 3), Q(6, 5), Q(24, 23), Q(2004, 2003)]
+    assert all(ONE < later < earlier for earlier, later in zip(gaps, gaps[1:]))
+    assert gc.goal_gap(ONE, ONE, HALF, 3) == Q(64, 27)
+    assert gc.goal_gap(ONE, ONE, HALF, 3, ONE) == Q(216, 125)
+
+
+def test_one_whom_love_lowers_grows_only_alone() -> None:
+    # Receptiveness -1 under a lift of 1 halves each round; a self lift above 1/2 outgrows that.
+    assert gc.growth_factor(ONE, Q(-1)) == HALF
+    assert gc.growth_factor(ONE, Q(-1), HALF) == ONE
+    assert gc.growth_factor(ONE, Q(-1), Q(3, 4)) > ONE
+    for receptiveness, lift, self_lift in product((Q(-3), Q(-1), Q(-1, 5)), (Q(1, 4), ONE, Q(8)), (ZERO, HALF, Q(2))):
+        # Taking nothing from others is always better for it than taking what is offered.
+        alone = gc.growth_factor(ZERO, receptiveness, self_lift)
+        assert alone == ONE + self_lift
+        assert alone > gc.growth_factor(lift, receptiveness, self_lift)
+        # And one who answers love with a rise always outgrows it alone.
+        assert gc.growth_factor(lift, ONE, self_lift) > alone
+
+
+def test_malformed_receptiveness_is_refused() -> None:
+    with pytest.raises(ValueError):
+        gc.respond(ZERO, ONE)
+    with pytest.raises(ValueError):
+        gc.respond(ONE, Q(-1))
+    with pytest.raises(ValueError):
+        gc.receptiveness_between(ONE, Q(2), ZERO)
+    with pytest.raises(ValueError):
+        gc.receptiveness_between(ONE, ZERO, ONE)
+    with pytest.raises(ValueError):
+        gc.growth_factor(ONE, ONE, Q(-1))
+    with pytest.raises(ValueError):
+        gc.reached(ONE, ONE, ONE, -1)
+    with pytest.raises(ValueError):
+        gc.goal_gap(ONE, ONE, ONE, 1.5)  # type: ignore[arg-type]
+    with pytest.raises(TypeError):
+        gc.disposition_of_receptiveness(1)  # type: ignore[arg-type]

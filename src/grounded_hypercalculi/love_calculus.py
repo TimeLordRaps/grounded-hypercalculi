@@ -61,6 +61,19 @@ language model.
   love used on oneself raises one's own capacity, and that giving raises the
   giver, are two undeclared forms ``capacities_after`` can be asked to apply.
   No one's disposition is measured.
+- Corrected by the declarer the same day: capacity is the most one can give,
+  so giving and capacity are not two quantities, and the exponent above
+  compares a thing with itself. The declared reading is receptiveness: how a
+  capacity answers love received, which may be negative. The exponent
+  functions stay as arithmetic and are not that reading.
+- ``goal_gap`` shows that entities which differ in receptiveness end at
+  different capacities under the same offers, and that the difference is gone
+  exactly when nothing comes from others. It is a statement about where a
+  process of raising arrives. It is not a statement about which combinations
+  of capability and goal are possible, and it neither proves nor refutes the
+  orthogonality thesis. That receptiveness follows from an entity's goals is
+  declared as a possibility and is an input here, not a result. Nothing in
+  this module measures intelligence.
 """
 
 from __future__ import annotations
@@ -833,3 +846,139 @@ def capacities_after(
         + giver_return * network.given(entity)
         for entity, value in network.capacity.items()
     }
+
+
+# ---------------------------------------------------------------------------
+# Receptiveness: how a capacity answers love received, and recalcitrance.
+# ---------------------------------------------------------------------------
+
+RECALCITRANT = "recalcitrant"
+
+
+def _response(lift: GroundedRational, receptiveness: GroundedRational) -> GroundedRational:
+    if _amount(lift, "lift") < _ZERO:
+        raise ValueError("a lift is not negative")
+    if _amount(receptiveness, "receptiveness") >= _ZERO:
+        return _ONE + lift * receptiveness
+    return _ONE / (_ONE - lift * receptiveness)
+
+
+def respond(
+    capacity: GroundedRational, lift: GroundedRational, receptiveness: GroundedRational = _ONE
+) -> GroundedRational:
+    """A capacity after it is offered ``lift``, for an entity of this receptiveness.
+
+    USER-DECLARED (Tyler Roost, 2026-12-04): "its more like capacity is max one
+    can give", "maybe exactly double is the global average", "most people in
+    fact can give back more after receiving love, but some go from lets say
+    capacity 2 to 1 which would be a negative love receptiveness, something of
+    a recalcitrance of love".
+
+    Receptiveness 1 is the answer taken as the average: a lift of 1 doubles the
+    capacity. Above zero the capacity is multiplied by
+    ``1 + lift * receptiveness``. Below zero it is divided by
+    ``1 + lift * -receptiveness``, so a receptiveness of -1 under a lift of 1
+    takes a capacity from 2 to 1, the mirror of doubling. Dividing is this
+    module's choice. It keeps zero out of reach, as declared of capacity, and
+    it is not itself declared.
+    """
+    if not _amount(capacity, "capacity") > _ZERO:
+        raise ValueError("a capacity is positive")
+    return capacity * _response(lift, receptiveness)
+
+
+def receptiveness_between(
+    before: GroundedRational, after: GroundedRational, lift: GroundedRational
+) -> GroundedRational:
+    """The receptiveness that takes ``before`` to ``after`` under an offered ``lift``: the inverse of ``respond``."""
+    if not _amount(before, "before") > _ZERO or not _amount(after, "after") > _ZERO:
+        raise ValueError("a capacity is positive")
+    if not _amount(lift, "lift") > _ZERO:
+        raise ValueError("receptiveness is read only where something was offered")
+    if after >= before:
+        return (after / before - _ONE) / lift
+    return (_ONE - before / after) / lift
+
+
+def disposition_of_receptiveness(receptiveness: GroundedRational) -> str:
+    """The declared disposition of an entity of this receptiveness.
+
+    Below zero ``RECALCITRANT``: love received lowers the capacity. From zero
+    up to 1 ``NARCISSISTIC``: the capacity rises by less than the average
+    answer. At 1 ``SELF_AWARE``, the name first declared for giving that
+    exactly follows, where the later declaration places the global average.
+    Above 1 ``COMPOUNDING``.
+    """
+    if _amount(receptiveness, "receptiveness") < _ZERO:
+        return RECALCITRANT
+    if receptiveness < _ONE:
+        return NARCISSISTIC
+    if receptiveness > _ONE:
+        return COMPOUNDING
+    return SELF_AWARE
+
+
+def recalcitrance(receptiveness: GroundedRational) -> Union[GroundedRational, BoundedOrdinal]:
+    """What must be offered for each unit taken in: ``1 / receptiveness``.
+
+    This is the quotient in which the word is used of an intelligence
+    take-off, where the rate of change is what is applied over the
+    recalcitrance. At receptiveness zero no offer of any size raises, and
+    ``OMEGA`` is returned as a marker of that. Below zero the value is
+    negative: a larger offer lowers the capacity further, which that quotient
+    has no place for and is what is declared here as a recalcitrance of love.
+    """
+    if _amount(receptiveness, "receptiveness") == _ZERO:
+        return OMEGA
+    return _ONE / receptiveness
+
+
+def growth_factor(
+    lift: GroundedRational, receptiveness: GroundedRational, self_lift: GroundedRational = _ZERO
+) -> GroundedRational:
+    """What one round multiplies a capacity by: the answer to what others offer, plus what the entity adds alone.
+
+    ``self_lift`` is a proportion by which the entity raises itself without
+    anyone else. That an entity can do so is not declared.
+    """
+    if _amount(self_lift, "self_lift") < _ZERO:
+        raise ValueError("a self lift is not negative")
+    return _response(lift, receptiveness) + self_lift
+
+
+def reached(
+    capacity: GroundedRational,
+    lift: GroundedRational,
+    receptiveness: GroundedRational,
+    rounds: int,
+    self_lift: GroundedRational = _ZERO,
+) -> GroundedRational:
+    """The capacity after ``rounds`` rounds of the same offer: ``capacity * growth_factor ** rounds``."""
+    if type(rounds) is not int or rounds < 0:
+        raise ValueError("rounds must be a nonnegative integer")
+    if not _amount(capacity, "capacity") > _ZERO:
+        raise ValueError("a capacity is positive")
+    return capacity * _grounded(_fraction(growth_factor(lift, receptiveness, self_lift)) ** rounds)
+
+
+def goal_gap(
+    lift: GroundedRational,
+    receptiveness: GroundedRational,
+    other_receptiveness: GroundedRational,
+    rounds: int,
+    self_lift: GroundedRational = _ZERO,
+) -> GroundedRational:
+    """One entity's capacity over another's after ``rounds`` rounds, both starting equal under the same offers.
+
+    USER-DECLARED as a possibility: "maybe an agent seeking certain goals has
+    greater recalcitrance towards capability gains because it chose those
+    goals". Here the two entities differ only in receptiveness, which stands
+    in for what their goals do to it. The gap is 1 for every number of rounds
+    exactly when the two answer what is offered alike, which holds where
+    nothing is offered and where their receptiveness is equal. A self lift
+    brings the gap of one round toward 1 and never to it.
+    """
+    if type(rounds) is not int or rounds < 0:
+        raise ValueError("rounds must be a nonnegative integer")
+    ratio = growth_factor(lift, receptiveness, self_lift) / growth_factor(lift, other_receptiveness, self_lift)
+    return _grounded(_fraction(ratio) ** rounds)
