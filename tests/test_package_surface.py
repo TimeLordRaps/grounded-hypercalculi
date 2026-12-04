@@ -37,6 +37,8 @@ SUBMODULES = [
     "oracle_calculus",
     "ordinal_calculus",
     "real_calculus",
+    "will_calculus",
+    "love_calculus",
 ]
 
 
@@ -162,7 +164,7 @@ def test_every_name_the_package_imports_is_also_exported() -> None:
 
 
 def test_every_public_class_and_function_in_every_submodule_is_re_exported() -> None:
-    """Measured, and currently true for all six modules.
+    """Measured, and currently true for every module listed in ``SUBMODULES``.
 
     This is the test that keeps it true. A new public class added to a submodule
     and forgotten in ``__all__`` is reachable by its module path and invisible

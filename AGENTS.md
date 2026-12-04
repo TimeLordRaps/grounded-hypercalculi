@@ -32,6 +32,11 @@ PYTHONPATH=src python -S -c "import grounded_hypercalculi; print(grounded_hyperc
 5. **Real Analysis Calculus**: Continuum constructions grounded in hyperset ordinals, Dedekind cuts, Cauchy rational sequences, and Conway Surreal numbers valued by the simplicity rule. Surreal options are floats, so transfinite and infinitesimal games are outside the representation; `is_cauchy` is a windowed screen rather than a convergence proof.
 6. **Oracle Calculus**: Hypercomputation, staged trans-omega computations evaluated under a declared budget, $\omega$-towers of halting oracles $\mathcal{H}_\alpha$, hyperoracles, and conclusion analysis by rank ascent. The tier arithmetic is computed; the `HALTS`/`LOOPS` verdicts are deterministic placeholders keyed on a query label and are not decisions.
 
+Two research additions sit beside the six and are outside the preprint. Keep them labelled that way.
+
+- **Will Calculus** (`will_calculus.py`): difference and accumulation along a will's temporal chain on exact rationals. The six components are cited by name from `hyperethics`; this module defines no will and supplies no law of will.
+- **Love Calculus** (`love_calculus.py`): tiered on the Language, Real Analysis and Will calculi. Lifts as proportional differences of capacity, integration over a love network, a bounded check of an induction on a split society, and an exact solver tying outputs to observed lifts under an **assumed** additive form. Every input is synthetic; do not describe any result as an observation of a person, a society or a language model.
+
 ### 1.1 The TimeLord Formal Ecosystem
 
 `grounded-hypercalculi` operates in close synergy with adjacent repositories:
