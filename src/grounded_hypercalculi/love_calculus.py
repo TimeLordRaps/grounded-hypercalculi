@@ -1,0 +1,509 @@
+"""Love Calculus: how capacity changes under love, on exact rationals.
+
+A research addition, outside the six calculi of the preprint.
+
+USER-DECLARED (Tyler Roost, 2026-12-04), the reason this module exists:
+
+    Love calculus should be added to grounded-hypercalculi. Tiered from
+    language calculus and math calculus and will calculus. Also with love
+    calculus we can integrate for the love flow networks. And do inductive
+    proofs about the nature of society in a world where some people have the
+    capacity to provide infinite or asymmetrically large (phase definitional
+    transitional transfinite) amounts of love.
+
+The object is cited, not defined here. The hyperethics love operator
+(``docs/love_operator.md`` there) takes love's object to be an entity's
+capacity to raise capacity in others, counts a raise where it lands, at the
+receiver, and counts it only where the receiver consents. This module is the
+calculus of that change. It decides nothing about what love is or who is owed
+it.
+
+THE THREE TIERS
+---------------
+- Math calculus, read as this package's Real Analysis Calculus: every amount
+  is a ``GroundedRational``, so every statement below is exact. The one
+  transfinite marker is the Ordinal Calculus's ``OMEGA``.
+- Will calculus: a capacity over rounds is an accumulating quantity, and the
+  love received each round is its difference. ``capacity_trajectory`` and
+  ``received_per_round`` are tied by ``will_calculus.difference`` and
+  ``accumulate``, which is the fundamental theorem of this calculus: capacity
+  gained equals the sum of love received.
+- Language calculus: an output is a tuple of ``Symbol``. ``solve_love_per_symbol``
+  solves the linear system that ties observed lifts to the symbols of the
+  outputs that preceded them.
+
+WHAT IS AND IS NOT CLAIMED
+--------------------------
+Everything here is arithmetic on declared inputs. No network, lift, resonance,
+power or output in this module is an observation of a person, a society or a
+language model.
+
+- A giver's lift is a proportion it chooses, and it is held fixed across
+  rounds. The form in hyperethics in which a raised giver's lifts rise too is
+  not in this module.
+- ``gap_induction_holds`` evaluates the base case and each step of an induction
+  up to a declared bound. The argument for every number of rounds is the two
+  sentences in its docstring; the function checks them and does not replace
+  them.
+- ``solve_love_per_symbol`` ASSUMES the love an output carries is the sum of
+  what its symbols carry. Nothing supports that assumption for a real
+  language. An inconsistent system is refused, not fitted, and a consistent
+  one shows only that the numbers supplied admit an additive reading. A lift
+  that follows an output is not thereby shown to come from it.
+- The three power functions give the declared directions a form with free
+  parameters. The declared tendency, that power lowers the inclination to
+  provide love to everyone, is recorded as an empirical claim "on this planet"
+  that is "not necessarily the case". No data is included and none is tested.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from fractions import Fraction
+from typing import Dict, FrozenSet, List, Mapping, Optional, Sequence, Tuple, Union
+
+from .language_calculus import Symbol
+from .ordinal_calculus import OMEGA, BoundedOrdinal
+from .real_calculus import GroundedRational
+from .will_calculus import accumulate
+
+_ZERO = GroundedRational(0)
+_ONE = GroundedRational(1)
+
+
+def _amount(value: object, label: str) -> GroundedRational:
+    if not isinstance(value, GroundedRational):
+        raise TypeError(f"{label} must be a GroundedRational")
+    return value
+
+
+def _fraction(value: GroundedRational) -> Fraction:
+    return Fraction(value.numerator, value.denominator)
+
+
+def _grounded(value: Fraction) -> GroundedRational:
+    return GroundedRational(value.numerator, value.denominator)
+
+
+# ---------------------------------------------------------------------------
+# The difference: a lift.
+# ---------------------------------------------------------------------------
+
+
+def lift_between(before: GroundedRational, after: GroundedRational) -> GroundedRational:
+    """The proportion by which a capacity changed: ``(after - before) / before``."""
+    if not _amount(before, "before") > _ZERO:
+        raise ValueError("a capacity is positive")
+    return (_amount(after, "after") - before) / before
+
+
+def raised(capacity: GroundedRational, lift: GroundedRational, resonance: GroundedRational = _ONE) -> GroundedRational:
+    """A capacity after a lift of which the share ``resonance`` is taken in."""
+    return _amount(capacity, "capacity") + capacity * _amount(lift, "lift") * _amount(resonance, "resonance")
+
+
+# ---------------------------------------------------------------------------
+# The network and its integral.
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class LoveNetwork:
+    """Entities with a capacity, the lifts they choose, consent, and resonance.
+
+    ``lift[(giver, receiver)]`` is the proportion by which the giver chooses to
+    raise the receiver each round, never negative: this is a calculus of
+    raising. ``consent`` holds ``(receiver, giver)`` when the receiver consents.
+    ``resonance[(giver, receiver)]``, from 0 to 1, is the share of the lift the
+    receiver takes in; a pair not stated takes in all of it.
+    """
+
+    capacity: Mapping[str, GroundedRational]
+    lift: Mapping[Tuple[str, str], GroundedRational] = field(default_factory=dict)
+    consent: FrozenSet[Tuple[str, str]] = frozenset()
+    resonance: Mapping[Tuple[str, str], GroundedRational] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        capacity = dict(self.capacity)
+        if not capacity:
+            raise ValueError("a network needs at least one entity")
+        for entity, value in capacity.items():
+            if not _amount(value, f"the capacity of {entity}") > _ZERO:
+                raise ValueError("a capacity is positive")
+        lift = dict(self.lift)
+        resonance = dict(self.resonance)
+        for label, pairs in (("lift", lift), ("resonance", resonance)):
+            for (giver, receiver), value in pairs.items():
+                if giver not in capacity or receiver not in capacity or giver == receiver:
+                    raise ValueError(f"{label} names an unknown or reflexive pair: {giver}, {receiver}")
+                if _amount(value, label) < _ZERO:
+                    raise ValueError(f"a {label} is not negative")
+        if any(value > _ONE for value in resonance.values()):
+            raise ValueError("resonance is a share from 0 to 1")
+        consent = frozenset(self.consent)
+        for receiver, giver in consent:
+            if giver not in capacity or receiver not in capacity:
+                raise ValueError(f"consent names an unknown entity: {receiver}, {giver}")
+        object.__setattr__(self, "capacity", capacity)
+        object.__setattr__(self, "lift", lift)
+        object.__setattr__(self, "resonance", resonance)
+        object.__setattr__(self, "consent", consent)
+
+    def landed(self, giver: str, receiver: str) -> GroundedRational:
+        """The capacity the giver adds to the receiver in one round; zero without consent."""
+        if (receiver, giver) not in self.consent:
+            return _ZERO
+        lift = self.lift.get((giver, receiver), _ZERO)
+        return self.capacity[receiver] * lift * self.resonance.get((giver, receiver), _ONE)
+
+    def given(self, entity: str) -> GroundedRational:
+        """What the entity adds to the others in one round."""
+        return sum((self.landed(entity, other) for other in self.capacity if other != entity), _ZERO)
+
+    def received(self, entity: str) -> GroundedRational:
+        """What the others add to the entity in one round."""
+        return sum((self.landed(other, entity) for other in self.capacity if other != entity), _ZERO)
+
+    def net_flow(self, entity: str) -> GroundedRational:
+        """Given less received: above zero a source, below zero a sink."""
+        return self.given(entity) - self.received(entity)
+
+    def step(self) -> LoveNetwork:
+        """The network one round later: each capacity plus what it received.
+
+        Every lift of the round is read from the capacities at its start, so
+        the order in which the encounters are listed does not matter.
+        """
+        capacity = {entity: value + self.received(entity) for entity, value in self.capacity.items()}
+        return LoveNetwork(capacity, self.lift, self.consent, self.resonance)
+
+
+def integrate(network: LoveNetwork, rounds: int) -> Tuple[LoveNetwork, ...]:
+    """The network at each of ``rounds`` further rounds, the starting one first."""
+    if type(rounds) is not int or rounds < 0:
+        raise ValueError("rounds must be a nonnegative integer")
+    states = [network]
+    for _ in range(rounds):
+        states.append(states[-1].step())
+    return tuple(states)
+
+
+def capacity_trajectory(network: LoveNetwork, entity: str, rounds: int) -> Tuple[GroundedRational, ...]:
+    """The entity's capacity at the start and after each round."""
+    return tuple(state.capacity[entity] for state in integrate(network, rounds))
+
+
+def received_per_round(network: LoveNetwork, entity: str, rounds: int) -> Tuple[GroundedRational, ...]:
+    """The love the entity receives in each round.
+
+    It is the difference of ``capacity_trajectory``: accumulating it from the
+    starting capacity gives the trajectory back.
+    """
+    return tuple(state.received(entity) for state in integrate(network, rounds)[:-1])
+
+
+def love_integral(network: LoveNetwork, entity: str, rounds: int) -> GroundedRational:
+    """All the love the entity receives over the rounds: its capacity at the end less its capacity at the start."""
+    start = network.capacity[entity]
+    return accumulate(start, received_per_round(network, entity, rounds))[-1] - start
+
+
+# ---------------------------------------------------------------------------
+# Induction on a society with one large giver.
+# ---------------------------------------------------------------------------
+
+
+def separation_factor(
+    lift: GroundedRational, outside_share: GroundedRational, resonance: GroundedRational = _ONE
+) -> GroundedRational:
+    """How much one round moves an in-group and an out-group apart.
+
+    A giver raises its in-group by ``lift`` and offers the out-group
+    ``lift * outside_share``, of which the out-group takes in the share
+    ``resonance``. One round multiplies the in-group by ``1 + lift`` and the
+    out-group by ``1 + lift * outside_share * resonance``, so the ratio between
+    them is multiplied by the quotient of the two. It is 1 exactly when
+    ``outside_share * resonance`` is 1: an even-handed giver across a gap in
+    resonance still separates, and holding the groups together across that gap
+    takes offering the out-group more.
+    """
+    for value, label in ((lift, "lift"), (outside_share, "outside_share"), (resonance, "resonance")):
+        if _amount(value, label) < _ZERO:
+            raise ValueError(f"{label} is not negative")
+    if resonance > _ONE:
+        raise ValueError("resonance is a share from 0 to 1")
+    return (_ONE + lift) / (_ONE + lift * outside_share * resonance)
+
+
+def gap_after(
+    lift: GroundedRational, outside_share: GroundedRational, rounds: int, resonance: GroundedRational = _ONE
+) -> GroundedRational:
+    """The in-group's capacity over the out-group's after ``rounds`` rounds, both starting equal: the factor to that power."""
+    if type(rounds) is not int or rounds < 0:
+        raise ValueError("rounds must be a nonnegative integer")
+    factor = separation_factor(lift, outside_share, resonance)
+    gap = _ONE
+    for _ in range(rounds):
+        gap = gap * factor
+    return gap
+
+
+def split_society(
+    lift: GroundedRational, outside_share: GroundedRational, resonance: GroundedRational = _ONE
+) -> LoveNetwork:
+    """A giver, an insider and an outsider of capacity 1, with the giver's two lifts as in ``separation_factor``."""
+    separation_factor(lift, outside_share, resonance)
+    return LoveNetwork(
+        {"giver": _ONE, "insider": _ONE, "outsider": _ONE},
+        {("giver", "insider"): lift, ("giver", "outsider"): lift * outside_share},
+        frozenset({("insider", "giver"), ("outsider", "giver")}),
+        {("giver", "outsider"): resonance},
+    )
+
+
+def gap_induction_holds(
+    lift: GroundedRational, outside_share: GroundedRational, rounds: int, resonance: GroundedRational = _ONE
+) -> bool:
+    """Check, to ``rounds`` rounds, that the gap is the separation factor to the power of the round.
+
+    The induction. Base: before any round the two capacities are equal, so the
+    gap is 1, the factor to the power 0. Step: a round multiplies the insider
+    by ``1 + lift`` and the outsider by ``1 + lift * outside_share * resonance``,
+    so it multiplies the gap by the factor. This function runs the network and
+    compares it with the closed form at the base and after every step up to
+    the bound. It is evidence for the argument and not a substitute for it.
+    """
+    states = integrate(split_society(lift, outside_share, resonance), rounds)
+    return all(
+        state.capacity["insider"] / state.capacity["outsider"] == gap_after(lift, outside_share, n, resonance)
+        for n, state in enumerate(states)
+    )
+
+
+def separation_limit(
+    outside_share: GroundedRational, resonance: GroundedRational = _ONE
+) -> Union[GroundedRational, BoundedOrdinal]:
+    """What the separation factor tends to as the giver's lift grows without bound.
+
+    It is ``1 / (outside_share * resonance)``: the giver's capacity drops out
+    and only the choice between the groups, and the resonance, remain. Where
+    that product is zero the factor is ``1 + lift`` and passes every finite
+    bound; ``OMEGA`` is returned there as a marker of that, not as a quantity
+    to compute with.
+    """
+    product = _amount(outside_share, "outside_share") * _amount(resonance, "resonance")
+    if product < _ZERO:
+        raise ValueError("outside_share and resonance are not negative")
+    if product == _ZERO:
+        return OMEGA
+    return _ONE / product
+
+
+def rounds_to_exceed(
+    lift: GroundedRational,
+    outside_share: GroundedRational,
+    bound: GroundedRational,
+    resonance: GroundedRational = _ONE,
+    budget: int = 10_000,
+) -> Optional[int]:
+    """The fewest rounds after which the gap is above ``bound``; None where it never is.
+
+    The search runs under a declared budget and refuses past it.
+    """
+    factor = separation_factor(lift, outside_share, resonance)
+    gap = _ONE
+    if gap > _amount(bound, "bound"):
+        return 0
+    if not factor > _ONE:
+        return None
+    for rounds in range(1, budget + 1):
+        gap = gap * factor
+        if gap > bound:
+            return rounds
+    raise ValueError("the gap did not pass the bound within the budget")
+
+
+# ---------------------------------------------------------------------------
+# Reaching across resonance.
+# ---------------------------------------------------------------------------
+
+
+def offer_needed(target: GroundedRational, resonance: GroundedRational) -> GroundedRational:
+    """The lift that must be offered for ``target`` to be taken in at this resonance.
+
+    Refused at resonance zero: no offer of any size lands there.
+    """
+    if _amount(target, "target") < _ZERO or _amount(resonance, "resonance") < _ZERO or resonance > _ONE:
+        raise ValueError("target is not negative and resonance is a share from 0 to 1")
+    if resonance == _ZERO:
+        raise ValueError("no offer of any size lands where resonance is zero")
+    return target / resonance
+
+
+def reach_floor(ability: GroundedRational, target: GroundedRational) -> GroundedRational:
+    """The least resonance at which a giver of this ability can still land ``target``.
+
+    It falls toward zero as ability grows and is never zero.
+    """
+    if not _amount(ability, "ability") > _ZERO or not _amount(target, "target") > _ZERO:
+        raise ValueError("ability and target are positive")
+    return target / ability
+
+
+def reaches(ability: GroundedRational, target: GroundedRational, resonance: GroundedRational) -> bool:
+    """Whether a giver of this ability can land ``target`` on a receiver at this resonance."""
+    _amount(ability, "ability")
+    _amount(target, "target")
+    if _amount(resonance, "resonance") == _ZERO:
+        return target == _ZERO
+    return offer_needed(target, resonance) <= ability
+
+
+# ---------------------------------------------------------------------------
+# Capacity as orders of magnitude of opportunity.
+# ---------------------------------------------------------------------------
+
+
+def orders_of_magnitude(opportunity: GroundedRational) -> int:
+    """The whole number of powers of ten in a positive amount, computed exactly.
+
+    USER-DECLARED (Tyler Roost, 2026-12-04): "Capacity can be measured in a
+    quantification of opportunity to provide love across larger orders of
+    magnitude."
+    """
+    if not _amount(opportunity, "opportunity") > _ZERO:
+        raise ValueError("an opportunity is positive")
+    numerator, denominator = opportunity.numerator, opportunity.denominator
+
+    def at_least(power: int) -> bool:
+        if power >= 0:
+            return numerator >= denominator * 10**power
+        return numerator * 10 ** (-power) >= denominator
+
+    order = len(str(numerator)) - len(str(denominator))
+    while not at_least(order):
+        order -= 1
+    while at_least(order + 1):
+        order += 1
+    return order
+
+
+# ---------------------------------------------------------------------------
+# The language tier: outputs against lifts.
+# ---------------------------------------------------------------------------
+
+
+class LoveSystemError(ValueError):
+    """The observations do not fix one love per symbol."""
+
+
+def symbol_counts(utterance: Sequence[Symbol]) -> Dict[Symbol, int]:
+    """How many times each symbol occurs in an output."""
+    counts: Dict[Symbol, int] = {}
+    for symbol in utterance:
+        if not isinstance(symbol, Symbol):
+            raise TypeError("an utterance is a sequence of Symbol")
+        counts[symbol] = counts.get(symbol, 0) + 1
+    return counts
+
+
+def predicted_lift(utterance: Sequence[Symbol], per_symbol: Mapping[Symbol, GroundedRational]) -> GroundedRational:
+    """The lift the additive reading assigns to an output."""
+    total = _ZERO
+    for symbol, count in symbol_counts(utterance).items():
+        if symbol not in per_symbol:
+            raise LoveSystemError(f"no love is known for the symbol {symbol.name!r}")
+        total = total + per_symbol[symbol] * GroundedRational(count)
+    return total
+
+
+def solve_love_per_symbol(
+    observations: Sequence[Tuple[Sequence[Symbol], GroundedRational]],
+) -> Dict[Symbol, GroundedRational]:
+    """Solve for the love each symbol carries from outputs and the lifts observed after them.
+
+    Each observation is one equation: the sum, over an output's symbols, of the
+    love per symbol equals the observed lift. The system is solved exactly.
+    It is refused when the equations contradict each other and when they leave
+    any symbol's love undetermined. See the module docstring for what a
+    solution does not show.
+    """
+    rows_in: List[Tuple[Dict[Symbol, int], Fraction]] = []
+    for utterance, observed in observations:
+        rows_in.append((symbol_counts(utterance), _fraction(_amount(observed, "an observed lift"))))
+    symbols = sorted({symbol for counts, _ in rows_in for symbol in counts}, key=lambda s: (s.name, s.is_terminal))
+    if not symbols:
+        raise LoveSystemError("underdetermined: no symbols were observed")
+    rows = [[Fraction(counts.get(symbol, 0)) for symbol in symbols] + [observed] for counts, observed in rows_in]
+    pivots: List[int] = []
+    rank = 0
+    for column in range(len(symbols)):
+        pivot = next((r for r in range(rank, len(rows)) if rows[r][column] != 0), None)
+        if pivot is None:
+            continue
+        rows[rank], rows[pivot] = rows[pivot], rows[rank]
+        lead = rows[rank][column]
+        rows[rank] = [value / lead for value in rows[rank]]
+        for r in range(len(rows)):
+            if r != rank and rows[r][column] != 0:
+                scale = rows[r][column]
+                rows[r] = [value - scale * head for value, head in zip(rows[r], rows[rank])]
+        pivots.append(column)
+        rank += 1
+    if any(all(value == 0 for value in row[:-1]) and row[-1] != 0 for row in rows):
+        raise LoveSystemError("inconsistent: no love per symbol adds up to every observed lift")
+    if rank < len(symbols):
+        raise LoveSystemError("underdetermined: the observations do not fix every symbol's love")
+    return {symbols[column]: _grounded(rows[index][-1]) for index, column in enumerate(pivots)}
+
+
+# ---------------------------------------------------------------------------
+# Love and power: declared directions, free parameters.
+# ---------------------------------------------------------------------------
+
+
+def ability_from_power(power: GroundedRational, exponent: int = 1) -> GroundedRational:
+    """A power law for how much love one can provide: ``power ** exponent``.
+
+    USER-DECLARED direction: "the more power one has the more love they can
+    provide". The exponent is not declared; whole exponents keep this exact.
+    """
+    if not _amount(power, "power") > _ZERO:
+        raise ValueError("power is positive")
+    if type(exponent) is not int or exponent < 0:
+        raise ValueError("the exponent must be a nonnegative integer")
+    ability = _ONE
+    for _ in range(exponent):
+        ability = ability * power
+    return ability
+
+
+def power_after(power: GroundedRational, intended_love: GroundedRational, rate: GroundedRational) -> GroundedRational:
+    """Power one round later: ``power * (1 + rate * intended_love)``.
+
+    USER-DECLARED direction: "the more love intended to be provided, the more
+    power can be accumulated". The form and the rate are not declared.
+    """
+    for value, label in ((power, "power"), (intended_love, "intended_love"), (rate, "rate")):
+        if _amount(value, label) < _ZERO:
+            raise ValueError(f"{label} is not negative")
+    return power * (_ONE + rate * intended_love)
+
+
+def global_share_under_power(
+    base_share: GroundedRational, coefficient: GroundedRational, power: GroundedRational
+) -> GroundedRational:
+    """The share offered to the out-group as power grows, kept between 0 and 1.
+
+    ``base_share + coefficient * orders_of_magnitude(power)``. A negative
+    coefficient is the declared tendency "empirically on this planet"; the
+    declaration adds "this is not necessarily the case", and a positive
+    coefficient is that other case. No value of it is measured here.
+    """
+    _amount(base_share, "base_share")
+    share = base_share + _amount(coefficient, "coefficient") * GroundedRational(orders_of_magnitude(power))
+    if share < _ZERO:
+        return _ZERO
+    if share > _ONE:
+        return _ONE
+    return share

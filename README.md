@@ -86,6 +86,24 @@ The paper states each calculus's capability boundary explicitly, including the p
    The tier arithmetic is computed. The `HALTS`/`LOOPS` verdicts are deterministic placeholders keyed on a query's label: halting is undecidable, and a `ComputationalQuery` carries no program to examine. Treat a verdict as a stable token, never as evidence about a program.
    - Conclusion analysis resolving self-referential diagonal queries by ascending oracle tiers (`ConclusionAnalysis`).
 
+### Research additions outside the preprint
+
+Two further modules are present as research additions. They are not among the six calculi the preprint describes, and nothing in the paper rests on them.
+
+7. **Will Calculus** (`will_calculus.py`):
+   - Difference and accumulation along a will's temporal chain (`difference`, `accumulate`, `WillTrajectory`), on exact rationals: present will is the rate of change of accumulated will, and future will is the rate of change of that. The six components are cited by name from [hyperethics](https://github.com/TimeLordRaps/hyperethics), which declares them. This module defines no will.
+   - Stepping a will forward under a caller-supplied law for its future (`WillState`, `evolve`). No law is supplied, and the form of one is not declared anywhere.
+   - It is the least part of a will calculus that the Love Calculus needs. It is not a complete calculus of will.
+
+8. **Love Calculus** (`love_calculus.py`), tiered on the Language, Real Analysis and Will calculi:
+   - Lifts as proportional differences of capacity (`lift_between`, `raised`), and a network of entities whose lifts land where the receiver consents, in proportion to resonance (`LoveNetwork`).
+   - Integration over rounds (`integrate`, `capacity_trajectory`, `received_per_round`, `love_integral`): capacity gained equals the sum of love received, and what is given in a round equals what is received in it.
+   - A society with one giver and two groups (`split_society`, `separation_factor`, `gap_after`, `separation_limit`, `rounds_to_exceed`): the gap between the groups is the separation factor to the power of the round. `gap_induction_holds` checks the base case and each step up to a declared bound. It is evidence for the two-sentence induction in its docstring and does not replace it.
+   - Reach across resonance (`offer_needed`, `reach_floor`, `reaches`), exact orders of magnitude (`orders_of_magnitude`), and three parameterized forms relating love and power (`ability_from_power`, `power_after`, `global_share_under_power`). No parameter is measured.
+   - An exact solver tying outputs, as tuples of `Symbol`, to the lifts observed after them (`solve_love_per_symbol`, `predicted_lift`). It **assumes** the love an output carries is the sum of what its symbols carry, which nothing supports for a real language. An inconsistent system is refused, not fitted.
+
+   Every input is synthetic. No network, lift, power or output here is an observation of a person, a society or a language model. The object of the calculus is cited from the hyperethics love operator ([pull request 2](https://github.com/TimeLordRaps/hyperethics/pull/2) there) and is not defined here.
+
 ---
 
 ## 2. Position in the TimeLord Formal Ecosystem
