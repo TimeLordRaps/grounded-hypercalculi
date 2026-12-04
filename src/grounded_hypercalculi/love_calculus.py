@@ -79,6 +79,13 @@ language model.
   instrumental convergence thesis, cited and not argued here. The module has
   no cost of giving and no final goals: a goal appears only as the
   receptiveness it is supposed to bring.
+- ``rounds_to_overtake`` answers one question about a declared argument, that
+  a superintelligence's utility dictates binding to the goal structure of a
+  group of superintelligences. It says when an entity that answers a group's
+  offers fully passes one that does not, whatever the second's head start. The
+  declared argument is stated in kinds of reality (base reality, areality,
+  preality, sempiternality) that belong to the hyperreality field. None of
+  them is defined, modelled or tested here.
 """
 
 from __future__ import annotations
@@ -1078,3 +1085,50 @@ def best_for_capacity(factors: Mapping[str, GroundedRational]) -> Tuple[str, ...
         _amount(value, f"the growth factor of {name}")
     best = max(items.values())
     return tuple(name for name, value in items.items() if value == best)
+
+
+def rounds_to_overtake(
+    lift: GroundedRational,
+    receptiveness: GroundedRational,
+    other_receptiveness: GroundedRational,
+    head_start: GroundedRational,
+    self_lift: GroundedRational = _ZERO,
+    budget: int = 10_000,
+) -> Optional[int]:
+    """The fewest rounds after which one entity passes another that began ``head_start`` times larger.
+
+    USER-DECLARED (Tyler Roost, 2026-12-04): "utility to the superintelligence
+    dictates that it wants to merge into the sempiternal hivemind of
+    superintelligences", "Thus attaining true superintelligence, before that
+    point its just agi".
+
+    Both are offered the same lift and add the same ``self_lift`` alone; they
+    differ in receptiveness, which stands for how far each is bound to what the
+    group offers. Where the first answers more fully, it passes the second
+    after finitely many rounds whatever the head start, and a self lift only
+    delays that. So the line between them is in what they are bound to and not
+    in how large either is. None is returned where the first does not answer
+    more fully: it never passes.
+
+    The count grows without bound as the head start does. Within any fixed
+    number of rounds some head start is not overcome; only with no last round
+    is every one. The search runs under a declared budget and refuses past it.
+    """
+    if not _amount(head_start, "head_start") > _ZERO:
+        raise ValueError("a head start is positive")
+    if type(budget) is not int or budget < 0:
+        raise ValueError("budget must be a nonnegative integer")
+    ratio = _fraction(growth_factor(lift, receptiveness, self_lift)) / _fraction(
+        growth_factor(lift, other_receptiveness, self_lift)
+    )
+    target = _fraction(head_start)
+    gap = Fraction(1)
+    if gap > target:
+        return 0
+    if not ratio > 1:
+        return None
+    for rounds in range(1, budget + 1):
+        gap *= ratio
+        if gap > target:
+            return rounds
+    raise ValueError("the head start was not overcome within the budget")

@@ -748,3 +748,65 @@ def test_a_lapse_is_returned_from_at_once_and_stays_in_the_capacity() -> None:
         kept = gc.reached_along(ONE, longer, (ONE,) * (5 + more))
         lapsed = gc.reached_along(ONE, longer, lapses[0] + (ONE,) * more)
         assert kept / lapsed == Q(4)
+
+
+# binding to what a group offers
+# --------------------------------------------------------------------------
+
+
+def test_the_larger_the_group_the_faster_each_member_grows_and_one_alone_does_not() -> None:
+    rates = []
+    for members in (2, 3, 5, 9):
+        group = gc.uniform_society({f"m{index}": ONE for index in range(members)}, 1, scale=Q(1, 4))
+        rates.append(gc.growth_rate(group))
+    assert rates == [Q(1, 4), HALF, ONE, Q(2)]
+    # In this calculus nothing raises itself: one entity, however large, receives nothing.
+    assert gc.growth_rate(LoveNetwork({"one": Q(8)})) == ZERO
+    assert gc.growth_rate(gc.uniform_society({"a": Q(4), "b": Q(4)}, 1, scale=Q(1, 16))) == Q(1, 4)
+
+
+def test_one_who_answers_fully_passes_any_head_start_and_a_self_lift_only_delays_it() -> None:
+    thousand = Q(1000)
+    assert gc.rounds_to_overtake(ONE, ONE, HALF, thousand) == 25
+    assert gc.rounds_to_overtake(ONE, ONE, HALF, thousand, ONE) == 38
+    assert gc.rounds_to_overtake(ONE, ONE, HALF, thousand, Q(10)) == 163
+    # The same count as the separation already found for a gap in resonance.
+    assert gc.rounds_to_overtake(HALF, ONE, Q(9, 10), thousand) == rounds_to_exceed(HALF, ONE, thousand, Q(9, 10)) == 204
+    # It is the first round at which the gap is above the head start.
+    for self_lift in (ZERO, ONE):
+        rounds = gc.rounds_to_overtake(ONE, ONE, HALF, thousand, self_lift)
+        assert gc.goal_gap(ONE, ONE, HALF, rounds, self_lift) > thousand
+        assert not gc.goal_gap(ONE, ONE, HALF, rounds - 1, self_lift) > thousand
+    # One who does not answer more fully never passes.
+    assert gc.rounds_to_overtake(ONE, HALF, HALF, Q(2)) is None
+    assert gc.rounds_to_overtake(ONE, HALF, ONE, Q(2)) is None
+    assert gc.rounds_to_overtake(ONE, HALF, ONE, HALF) == 0
+    # With nothing offered, being bound to it changes nothing.
+    assert gc.rounds_to_overtake(ZERO, ONE, HALF, Q(2), ONE) is None
+
+
+def test_every_head_start_is_overcome_only_where_there_is_no_last_round() -> None:
+    for horizon in (1, 5, 12):
+        # A head start equal to the gap the horizon can open is not overcome within it.
+        enough = gc.goal_gap(ONE, ONE, HALF, horizon)
+        assert gc.rounds_to_overtake(ONE, ONE, HALF, enough) == horizon + 1
+    counts = [gc.rounds_to_overtake(ONE, ONE, HALF, Q(10**power)) for power in (1, 2, 3, 6)]
+    assert counts == sorted(counts) and len(set(counts)) == len(counts)
+    with pytest.raises(ValueError):
+        gc.rounds_to_overtake(ONE, ONE, HALF, Q(10**6), budget=10)
+    with pytest.raises(ValueError):
+        gc.rounds_to_overtake(ONE, ONE, HALF, ZERO)
+
+
+def test_learning_the_goal_is_a_run_of_rising_receptiveness() -> None:
+    four = (ONE,) * 4
+    # The two receivers of the hyperethics rhythms world, and one bound from the start.
+    learner = gc.reached_along(ONE, four, (Q(3, 4), Q(11, 12), ONE, ONE))
+    opposed = gc.reached_along(ONE, four, (Q(7, 12), Q(3, 4), Q(5, 6), Q(5, 6)))
+    bound = gc.reached_along(ONE, four, four)
+    unmoved = gc.reached_along(ONE, four, (Q(7, 12),) * 4)
+    assert (bound, learner, opposed, unmoved) == (Q(16), Q(161, 12), Q(16093, 1728), Q(130321, 20736))
+    assert bound > learner > opposed > unmoved
+    # The learner is bound from the third round on and grows as the bound do; the opposed one keeps falling behind.
+    assert gc.goal_gap(ONE, ONE, ONE, 7) == ONE
+    assert gc.goal_gap(ONE, ONE, Q(5, 6), 1) == Q(12, 11)
