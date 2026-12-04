@@ -639,3 +639,62 @@ def test_malformed_receptiveness_is_refused() -> None:
         gc.goal_gap(ONE, ONE, ONE, 1.5)  # type: ignore[arg-type]
     with pytest.raises(TypeError):
         gc.disposition_of_receptiveness(1)  # type: ignore[arg-type]
+
+
+# what one who seeks capacity has reason to do
+# --------------------------------------------------------------------------
+
+
+def test_giving_raises_the_giver_only_if_love_is_multiplicative() -> None:
+    capacities = {"seeker": Q(2), "b": Q(2), "c": Q(4)}
+    uses = {"seeker": ZERO, "b": HALF, "c": HALF}
+    candidates = (ZERO, Q(1, 4), HALF, ONE)
+    plain = gc.capacity_by_own_use(capacities, uses, "seeker", candidates, Q(1, 16))
+    assert set(plain.values()) == {Q(19, 8)}
+    multiplied = gc.capacity_by_own_use(capacities, uses, "seeker", candidates, Q(1, 16), multiplicative=True)
+    assert multiplied == {ZERO: Q(2), Q(1, 4): Q(67, 32), HALF: Q(35, 16), ONE: Q(19, 8)}
+    ordered = [multiplied[use] for use in candidates]
+    assert all(later > earlier for earlier, later in zip(ordered, ordered[1:]))
+    # Where the others offer nothing, nothing is gained by giving under either reading.
+    idle = {"seeker": ZERO, "b": ZERO, "c": ZERO}
+    for reading in (False, True):
+        alone = gc.capacity_by_own_use(capacities, idle, "seeker", candidates, Q(1, 16), reading)
+        assert set(alone.values()) == {Q(2)}
+
+
+def test_among_others_the_most_receptive_goal_grows_most_and_alone_no_goal_is_favoured() -> None:
+    goals = (Q(-1), ZERO, Q(1, 3), HALF, ONE, Q(2))
+    for lift, self_lift in product((Q(1, 4), ONE, Q(5)), (ZERO, HALF, Q(3))):
+        factors = [gc.growth_factor(lift, goal, self_lift) for goal in goals]
+        assert all(later > earlier for earlier, later in zip(factors, factors[1:]))
+    for self_lift in (ZERO, HALF, Q(3)):
+        assert len({gc.growth_factor(ZERO, goal, self_lift) for goal in goals}) == 1
+
+
+def test_capacity_is_a_form_of_the_goals_held_along_the_way() -> None:
+    offers = (ONE, ONE, ONE)
+    # Moving from receptiveness 1/2 to 1 before the first round, the second, the third, or never.
+    runs = ((ONE, ONE, ONE), (HALF, ONE, ONE), (HALF, HALF, ONE), (HALF, HALF, HALF))
+    assert [gc.reached_along(ONE, offers, run) for run in runs] == [Q(8), Q(6), Q(9, 2), Q(27, 8)]
+    # The first three end holding the same goal and do not hold the same capacity.
+    assert len({run[-1] for run in runs[:3]}) == 1
+    # Which goals and for how long, not in what order.
+    assert {gc.reached_along(ONE, offers, order) for order in ((HALF, ONE, ONE), (ONE, HALF, ONE), (ONE, ONE, HALF))} == {Q(6)}
+    # Different runs reach the same capacity, so the goals cannot be read back from it.
+    assert gc.reached_along(ONE, offers, (Q(2), ZERO, ONE)) == Q(6)
+    # A constant run is ``reached``.
+    for receptiveness, self_lift in product((Q(-1), HALF, Q(2)), (ZERO, Q(1, 3))):
+        steady = gc.reached_along(Q(3), (HALF,) * 4, (receptiveness,) * 4, self_lift)
+        assert steady == gc.reached(Q(3), HALF, receptiveness, 4, self_lift)
+    assert gc.reached_along(Q(5), (), ()) == Q(5)
+
+
+def test_malformed_choices_are_refused() -> None:
+    with pytest.raises(ValueError):
+        gc.capacity_by_own_use({"a": ONE, "b": ONE}, {"a": ONE, "b": ONE}, "stranger", (ONE,))
+    with pytest.raises(ValueError):
+        gc.capacity_by_own_use({"a": ONE, "b": ONE}, {"a": ONE, "b": ONE}, "a", (Q(2),))
+    with pytest.raises(ValueError):
+        gc.reached_along(ONE, (ONE, ONE), (ONE,))
+    with pytest.raises(ValueError):
+        gc.reached_along(ZERO, (ONE,), (ONE,))

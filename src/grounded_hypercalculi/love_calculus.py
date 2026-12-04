@@ -74,6 +74,11 @@ language model.
   orthogonality thesis. That receptiveness follows from an entity's goals is
   declared as a possibility and is an input here, not a result. Nothing in
   this module measures intelligence.
+- ``capacity_by_own_use`` and ``reached_along`` say what raises an entity's own
+  capacity most. That an entity seeks capacity whatever else it seeks is the
+  instrumental convergence thesis, cited and not argued here. The module has
+  no cost of giving and no final goals: a goal appears only as the
+  receptiveness it is supposed to bring.
 """
 
 from __future__ import annotations
@@ -982,3 +987,69 @@ def goal_gap(
         raise ValueError("rounds must be a nonnegative integer")
     ratio = growth_factor(lift, receptiveness, self_lift) / growth_factor(lift, other_receptiveness, self_lift)
     return _grounded(_fraction(ratio) ** rounds)
+
+
+# ---------------------------------------------------------------------------
+# What one who seeks capacity has reason to do.
+# ---------------------------------------------------------------------------
+
+
+def capacity_by_own_use(
+    capacities: Mapping[str, GroundedRational],
+    uses: Mapping[str, GroundedRational],
+    entity: str,
+    candidates: Sequence[GroundedRational],
+    scale: GroundedRational = _ONE,
+    multiplicative: bool = False,
+) -> Dict[GroundedRational, GroundedRational]:
+    """The entity's capacity a round later for each share of its ability it might use, the others held as given.
+
+    USER-DECLARED (Tyler Roost, 2026-12-04): "the simplest goal dependentness
+    of intelligence or vice verse is the instrumental goal convergence thesis,
+    if agents converge to intelligence increasing goals, their goals are
+    inherently tied to intelligence and their intelligence is clearly modeled
+    as a form of the goals they approach and attempt."
+
+    The group is ``uniform_society`` with ability in step with capacity. Under
+    the plain reading an entity's own giving does not enter what it receives,
+    so every candidate ends at the same capacity. Under the multiplicative
+    reading what it takes in is scaled by the share it uses, so its capacity
+    rises with its use: one who seeks capacity then has reason to give all it
+    can. Giving costs the giver nothing in this module, and a cost would have
+    to be weighed against that.
+    """
+    items = _positive_capacities(capacities)
+    if entity not in items:
+        raise ValueError(f"unknown entity: {entity}")
+    after: Dict[GroundedRational, GroundedRational] = {}
+    for candidate in candidates:
+        chosen = dict(uses)
+        chosen[entity] = candidate
+        society = uniform_society(items, 1, chosen, scale, multiplicative)
+        after[candidate] = society.step().capacity[entity]
+    return after
+
+
+def reached_along(
+    capacity: GroundedRational,
+    offers: Sequence[GroundedRational],
+    receptivenesses: Sequence[GroundedRational],
+    self_lift: GroundedRational = _ZERO,
+) -> GroundedRational:
+    """A capacity after a run of rounds, each with its own offer and its own receptiveness.
+
+    It is the starting capacity times one ``growth_factor`` for each round.
+    Where receptiveness stands for what an entity's goals do to it, this is
+    the capacity as a form of the goals held along the way: every round's
+    goal enters, the last no more than the first, and their order does not.
+    Different runs can reach the same capacity, so the goals cannot be read
+    back from it.
+    """
+    if not _amount(capacity, "capacity") > _ZERO:
+        raise ValueError("a capacity is positive")
+    if len(offers) != len(receptivenesses):
+        raise ValueError("each round needs one offer and one receptiveness")
+    factor = Fraction(1)
+    for lift, receptiveness in zip(offers, receptivenesses):
+        factor *= _fraction(growth_factor(lift, receptiveness, self_lift))
+    return capacity * _grounded(factor)
