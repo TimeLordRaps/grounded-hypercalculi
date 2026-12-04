@@ -59,13 +59,20 @@ from .will_calculus import (
     evolve,
 )
 from .love_calculus import (
+    COMPOUNDING,
+    NARCISSISTIC,
+    SELF_AWARE,
     LoveNetwork,
     LoveSystemError,
     ability_from_power,
     ability_share,
+    capacities_after,
     capacity_share,
     capacity_trajectory,
     compare_to_geometric_mean,
+    compounded,
+    disposition,
+    disposition_from_change,
     gap_after,
     gap_induction_holds,
     geometric_spread,
@@ -76,6 +83,7 @@ from .love_calculus import (
     love_integral,
     offer_needed,
     orders_of_magnitude,
+    power_ability,
     power_after,
     predicted_lift,
     raised,
@@ -90,6 +98,7 @@ from .love_calculus import (
     split_society,
     symbol_counts,
     uniform_society,
+    used_on_self,
 )
 
 __version__ = "0.1.0"
@@ -145,13 +154,20 @@ __all__ = [
     "difference",
     "evolve",
     # Love Calculus (research addition)
+    "COMPOUNDING",
+    "NARCISSISTIC",
+    "SELF_AWARE",
     "LoveNetwork",
     "LoveSystemError",
     "ability_from_power",
     "ability_share",
+    "capacities_after",
     "capacity_share",
     "capacity_trajectory",
     "compare_to_geometric_mean",
+    "compounded",
+    "disposition",
+    "disposition_from_change",
     "gap_after",
     "gap_induction_holds",
     "geometric_spread",
@@ -162,6 +178,7 @@ __all__ = [
     "love_integral",
     "offer_needed",
     "orders_of_magnitude",
+    "power_ability",
     "power_after",
     "predicted_lift",
     "raised",
@@ -176,5 +193,6 @@ __all__ = [
     "split_society",
     "symbol_counts",
     "uniform_society",
+    "used_on_self",
 ]
 

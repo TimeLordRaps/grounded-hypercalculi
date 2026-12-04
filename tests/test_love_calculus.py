@@ -374,3 +374,150 @@ def test_malformed_groups_are_refused() -> None:
         gc.geometric_spread(ZERO, 3)
     with pytest.raises(ValueError):
         gc.capacity_share({"a": ONE, "b": ZERO}, "a")
+
+
+# three dispositions: how one entity's giving follows its capacity
+# --------------------------------------------------------------------------
+
+KINDS = {"narcissistic": HALF, "self-aware": ONE, "compounding": Q(2)}
+
+
+def test_the_declared_test_reads_a_disposition_from_a_rise_in_capacity() -> None:
+    # Capacity doubles from 1 to 2. Giving goes from 1 to 3/2, to 2, or to 3.
+    assert gc.disposition_from_change(ONE, Q(2), ONE, Q(3, 2)) == gc.NARCISSISTIC
+    assert gc.disposition_from_change(ONE, Q(2), ONE, Q(2)) == gc.SELF_AWARE
+    assert gc.disposition_from_change(ONE, Q(2), ONE, Q(3)) == gc.COMPOUNDING
+    # The power form agrees with it wherever the roots are exact.
+    for name, exponent in KINDS.items():
+        assert gc.disposition(exponent) == name
+        for before, after in ((ONE, Q(4)), (Q(4), Q(16)), (Q(1, 4), Q(9))):
+            seen = gc.disposition_from_change(
+                before, after, gc.power_ability(before, exponent), gc.power_ability(after, exponent)
+            )
+            assert seen == name
+    assert gc.disposition(0) == gc.NARCISSISTIC
+    assert gc.disposition(1) == gc.SELF_AWARE
+    assert gc.disposition(3) == gc.COMPOUNDING
+
+
+def test_giving_rises_less_than_capacity_only_when_what_is_kept_rises_more() -> None:
+    amounts = (ZERO, Q(1, 4), HALF, ONE, Q(3, 2))
+    for capacity, factor in product((Q(2), Q(3), Q(5)), (Q(2), Q(3), Q(7, 2))):
+        for kept_before, kept_after in product(amounts, amounts):
+            larger = capacity * factor
+            seen = gc.disposition_from_change(capacity, larger, capacity - kept_before, larger - kept_after)
+            in_step = kept_before * factor
+            expected = (
+                gc.NARCISSISTIC if kept_after > in_step
+                else gc.COMPOUNDING if kept_after < in_step
+                else gc.SELF_AWARE
+            )
+            assert seen == expected
+    # Keeping the same share of a doubled capacity is exactly in step, whatever the share.
+    for share in (ZERO, Q(1, 10), HALF, Q(9, 10)):
+        assert gc.disposition_from_change(Q(2), Q(4), Q(2) * (ONE - share), Q(4) * (ONE - share)) == gc.SELF_AWARE
+    # Keeping the same amount, a fixed need, more than doubles the giving.
+    assert gc.disposition_from_change(Q(2), Q(4), Q(2) - ONE, Q(4) - ONE) == gc.COMPOUNDING
+    # Only a share kept that grows with capacity is narcissistic by the declared test.
+    assert gc.disposition_from_change(Q(2), Q(4), Q(2) * Q(3, 4), Q(4) * HALF) == gc.NARCISSISTIC
+
+
+def test_the_power_form_meets_at_one_and_reverses_below_it() -> None:
+    assert all(gc.power_ability(ONE, exponent) == ONE for exponent in KINDS.values())
+    above = [gc.power_ability(Q(4), exponent) for exponent in KINDS.values()]
+    assert above == [Q(2), Q(4), Q(16)]
+    assert gc.used_on_self(Q(4), HALF) == Q(2)
+    assert gc.compounded(Q(4), Q(2)) == Q(12)
+    assert gc.used_on_self(Q(4), ONE) == ZERO == gc.compounded(Q(4), ONE)
+    # Below 1 the same exponents put the narcissistic one ahead: the form, not the declaration.
+    below = [gc.power_ability(Q(1, 4), exponent) for exponent in KINDS.values()]
+    assert below == [HALF, Q(1, 4), Q(1, 16)]
+    assert gc.used_on_self(Q(1, 4), HALF) == ZERO
+    assert gc.compounded(Q(1, 4), HALF) == Q(1, 4)
+    # A root that is not exact is refused, not rounded.
+    with pytest.raises(ValueError):
+        gc.power_ability(Q(2), HALF)
+    assert gc.power_ability(Q(8, 27), Q(2, 3)) == Q(4, 9)
+
+
+def test_above_the_group_marks_a_source_among_the_compounding_and_a_sink_among_the_narcissistic() -> None:
+    capacities = {"small": ONE, "middle": Q(4), "large": Q(16)}
+    gaps = {
+        name: [gc.ability_share(capacities, e, exponent) - gc.capacity_share(capacities, e) for e in capacities]
+        for name, exponent in KINDS.items()
+    }
+    assert gaps["narcissistic"] == [Q(2, 21), Q(2, 21), Q(-4, 21)]
+    assert gaps["self-aware"] == [ZERO, ZERO, ZERO]
+    assert gaps["compounding"] == [Q(-4, 91), Q(-12, 91), Q(16, 91)]
+    for name, exponent in KINDS.items():
+        society = gc.uniform_society(capacities, exponent, scale=Q(1, 256))
+        assert [sign(society.net_flow(e)) for e in capacities] == [sign(gap) for gap in gaps[name]]
+
+
+def mixed() -> tuple[dict[str, Q], LoveNetwork]:
+    capacities = {name: Q(4) for name in KINDS}
+    return capacities, gc.uniform_society(capacities, KINDS, scale=Q(1, 64))
+
+
+def test_at_equal_capacity_the_compounding_one_is_the_source() -> None:
+    capacities, society = mixed()
+    assert [society.net_flow(e) for e in capacities] == [Q(-1), Q(-5, 8), Q(13, 8)]
+    # The identity holds with an exponent for each entity: net flow follows ability share less capacity share.
+    total = sum(capacities.values(), ZERO)
+    total_ability = sum((gc.power_ability(capacities[e], KINDS[e]) for e in capacities), ZERO)
+    for entity in capacities:
+        gap = gc.ability_share(capacities, entity, KINDS) - gc.capacity_share(capacities, entity)
+        assert society.net_flow(entity) == Q(1, 64) * total * total_ability * gap
+    assert [gc.ability_share(capacities, e, KINDS) - gc.capacity_share(capacities, e) for e in capacities] == [
+        Q(-8, 33), Q(-5, 33), Q(13, 33)
+    ]
+    # At capacity 1, the middle, the three cannot be told apart.
+    level = gc.uniform_society({name: ONE for name in KINDS}, KINDS, scale=Q(1, 64))
+    assert all(level.net_flow(e) == ZERO for e in KINDS)
+
+
+def test_a_round_later_the_one_who_gave_least_holds_the_most() -> None:
+    capacities, society = mixed()
+    assert [society.given(e) for e in capacities] == [Q(1, 4), HALF, Q(2)]
+    assert [society.received(e) for e in capacities] == [Q(5, 4), Q(9, 8), Q(3, 8)]
+    plain = gc.capacities_after(society)
+    assert plain == society.step().capacity
+    assert plain == {"narcissistic": Q(21, 4), "self-aware": Q(41, 8), "compounding": Q(35, 8)}
+    # With everyone using all of its ability, the multiplicative reading changes nothing here.
+    assert gc.uniform_society(capacities, KINDS, scale=Q(1, 64), multiplicative=True).step().capacity == plain
+    # If what is used on oneself lands as love does, the narcissistic one is further ahead.
+    self_lift = {name: Q(1, 64) * gc.used_on_self(capacities[name], KINDS[name]) for name in KINDS}
+    assert self_lift == {"narcissistic": Q(1, 32), "self-aware": ZERO, "compounding": ZERO}
+    kept = gc.capacities_after(society, self_lift)
+    assert kept == {"narcissistic": Q(43, 8), "self-aware": Q(41, 8), "compounding": Q(35, 8)}
+
+
+def test_only_if_giving_raises_the_giver_does_the_compounding_one_end_ahead() -> None:
+    capacities, society = mixed()
+    others = Q(len(capacities) - 1)
+    level = gc.capacities_after(society, giver_return=ONE / others)
+    assert set(level.values()) == {Q(43, 8)}
+    below = gc.capacities_after(society, giver_return=Q(1, 4))
+    assert below["narcissistic"] > below["self-aware"] > below["compounding"]
+    whole = gc.capacities_after(society, giver_return=ONE)
+    assert whole == {"narcissistic": Q(11, 2), "self-aware": Q(45, 8), "compounding": Q(51, 8)}
+    assert whole["compounding"] > whole["self-aware"] > whole["narcissistic"]
+
+
+def test_malformed_dispositions_are_refused() -> None:
+    with pytest.raises(ValueError):
+        gc.disposition_from_change(Q(2), Q(2), ONE, ONE)
+    with pytest.raises(ValueError):
+        gc.disposition_from_change(Q(2), ONE, ONE, ONE)
+    with pytest.raises(ValueError):
+        gc.disposition_from_change(Q(2), Q(4), ZERO, ONE)
+    with pytest.raises(ValueError):
+        gc.disposition(Q(-1, 2))
+    with pytest.raises(ValueError):
+        gc.disposition(1.5)  # type: ignore[arg-type]
+    with pytest.raises(ValueError):
+        gc.uniform_society({"a": ONE, "b": ONE}, {"a": ONE})
+    with pytest.raises(ValueError):
+        gc.capacities_after(mixed()[1], {"stranger": ONE})
+    with pytest.raises(ValueError):
+        gc.capacities_after(mixed()[1], giver_return=Q(-1))

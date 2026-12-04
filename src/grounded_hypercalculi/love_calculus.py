@@ -54,6 +54,13 @@ language model.
   parameters. The declared tendency, that power lowers the inclination to
   provide love to everyone, is recorded as an empirical claim "on this planet"
   that is "not necessarily the case". No data is included and none is tested.
+- The three dispositions are declared by what happens to giving when capacity
+  rises, and ``disposition_from_change`` is that test and nothing more. The
+  power form ``capacity ** exponent`` is this module's, and it carries the
+  declared reasons only from capacity 1 up: below 1 its order reverses. That
+  love used on oneself raises one's own capacity, and that giving raises the
+  giver, are two undeclared forms ``capacities_after`` can be asked to apply.
+  No one's disposition is measured.
 """
 
 from __future__ import annotations
@@ -576,10 +583,73 @@ def capacity_share(capacities: Mapping[str, GroundedRational], entity: str) -> G
     return items[entity] / sum(items.values(), _ZERO)
 
 
-def ability_share(capacities: Mapping[str, GroundedRational], entity: str, exponent: int) -> GroundedRational:
-    """The entity's share of the group's total ability, where ability is ``capacity ** exponent``."""
-    items = _positive_capacities(capacities)
-    return _power(items[entity], exponent) / sum((_power(value, exponent) for value in items.values()), _ZERO)
+Exponent = Union[int, GroundedRational]
+
+
+def _exponent(value: object) -> Fraction:
+    if type(value) is int:
+        power = Fraction(value)
+    elif isinstance(value, GroundedRational):
+        power = _fraction(value)
+    else:
+        raise ValueError("the exponent must be a nonnegative integer or GroundedRational")
+    if power < 0:
+        raise ValueError("the exponent must be a nonnegative integer or GroundedRational")
+    return power
+
+
+def _whole_root(value: int, degree: int) -> Optional[int]:
+    if degree == 1:
+        return value
+    low, high = 0, 1
+    while high**degree < value:
+        high *= 2
+    while low < high:
+        middle = (low + high) // 2
+        if middle**degree < value:
+            low = middle + 1
+        else:
+            high = middle
+    return low if low**degree == value else None
+
+
+def power_ability(capacity: GroundedRational, exponent: Exponent = 1) -> GroundedRational:
+    """``capacity ** exponent`` exactly, for a whole or rational exponent that is not negative.
+
+    A rational exponent is exact only where the roots are. Capacity 4 at
+    exponent 1/2 is 2. Capacity 2 at exponent 1/2 is refused, not rounded.
+    """
+    if not _amount(capacity, "capacity") > _ZERO:
+        raise ValueError("a capacity is positive")
+    power = _exponent(exponent)
+    base = _fraction(capacity)
+    numerator = _whole_root(base.numerator, power.denominator)
+    denominator = _whole_root(base.denominator, power.denominator)
+    if numerator is None or denominator is None:
+        raise ValueError("this capacity has no exact root of that degree, and nothing is rounded")
+    return _grounded(Fraction(numerator, denominator) ** power.numerator)
+
+
+def _abilities(
+    items: Mapping[str, GroundedRational], exponent: Union[Exponent, Mapping[str, Exponent]]
+) -> Dict[str, GroundedRational]:
+    if isinstance(exponent, Mapping):
+        if set(exponent) != set(items):
+            raise ValueError("exponents must name exactly the entities of the group")
+        return {entity: power_ability(value, exponent[entity]) for entity, value in items.items()}
+    return {entity: power_ability(value, exponent) for entity, value in items.items()}
+
+
+def ability_share(
+    capacities: Mapping[str, GroundedRational], entity: str, exponent: Union[Exponent, Mapping[str, Exponent]]
+) -> GroundedRational:
+    """The entity's share of the group's total ability, where ability is ``capacity ** exponent``.
+
+    ``exponent`` is one number for the whole group, or a mapping that gives
+    each entity its own.
+    """
+    abilities = _abilities(_positive_capacities(capacities), exponent)
+    return abilities[entity] / sum(abilities.values(), _ZERO)
 
 
 def reference_use(
@@ -598,7 +668,7 @@ def reference_use(
 
 def uniform_society(
     capacities: Mapping[str, GroundedRational],
-    exponent: int = 1,
+    exponent: Union[Exponent, Mapping[str, Exponent]] = 1,
     uses: Optional[Mapping[str, GroundedRational]] = None,
     scale: GroundedRational = _ONE,
     multiplicative: bool = False,
@@ -606,14 +676,17 @@ def uniform_society(
     """A group in which everyone consents to everyone and offers every other the same lift.
 
     An entity's ability is ``scale * capacity ** exponent`` and it offers the
-    share ``uses[entity]`` of it, all of it where no uses are given. With
-    ``multiplicative`` each receiver takes in the share equal to its own use,
-    so one who gives nothing takes nothing in.
+    share ``uses[entity]`` of it, all of it where no uses are given. The
+    exponent is one number for the whole group, or a mapping that gives each
+    entity its own: see ``disposition``. With ``multiplicative`` each receiver
+    takes in the share equal to its own use, so one who gives nothing takes
+    nothing in.
 
     Two identities follow, and the tests check them on exact rationals. With
     equal uses, an entity's net flow is ``scale`` times total capacity times
-    total ability times (its ability share less its capacity share). At
-    exponent 1 that is zero for everyone, and with unequal uses the net flow is
+    total ability times (its ability share less its capacity share), whether
+    the group shares one exponent or not. At exponent 1 for everyone that is
+    zero for everyone, and with unequal uses the net flow is
     ``scale * capacity * (capacity of the others) * (own use - reference_use)``.
     """
     items = _positive_capacities(capacities)
@@ -626,8 +699,9 @@ def uniform_society(
         if _amount(value, "a use") < _ZERO or value > _ONE:
             raise ValueError("a use of ability is a share from 0 to 1")
     names = tuple(items)
+    abilities = _abilities(items, exponent)
     lift = {
-        (giver, receiver): scale * _power(items[giver], exponent) * share[giver]
+        (giver, receiver): scale * abilities[giver] * share[giver]
         for giver in names for receiver in names if giver != receiver
     }
     consent = frozenset((receiver, giver) for giver in names for receiver in names if giver != receiver)
@@ -647,3 +721,115 @@ def growth_rate(network: LoveNetwork) -> GroundedRational:
     """
     received = sum((network.received(entity) for entity in network.capacity), _ZERO)
     return received / sum(network.capacity.values(), _ZERO)
+
+
+# ---------------------------------------------------------------------------
+# Dispositions: how one entity's giving follows its capacity.
+# ---------------------------------------------------------------------------
+
+NARCISSISTIC = "narcissistic"
+SELF_AWARE = "self-aware"
+COMPOUNDING = "compounding"
+
+
+def disposition_from_change(
+    capacity_before: GroundedRational,
+    capacity_after: GroundedRational,
+    giving_before: GroundedRational,
+    giving_after: GroundedRational,
+) -> str:
+    """Which of the three dispositions two observations of one entity show.
+
+    USER-DECLARED (Tyler Roost, 2026-12-04), answering whether what one can
+    give doubles when one's capacity doubles: "capacity less than doubles if
+    they are narcissistic because some of the love capacity is used on
+    themselves, if not then more than double because love is compounding, love
+    equalling exactly double would probably be a very self aware and self
+    conscious individual".
+
+    The capacity must have risen. Giving that rose by a smaller proportion is
+    ``NARCISSISTIC``, by the same proportion ``SELF_AWARE``, by a larger one
+    ``COMPOUNDING``. This is the declared test and it reads nothing else: it
+    does not say why the giving moved as it did.
+    """
+    for value, label in (
+        (capacity_before, "capacity_before"), (capacity_after, "capacity_after"),
+        (giving_before, "giving_before"), (giving_after, "giving_after"),
+    ):
+        _amount(value, label)
+    if not capacity_before > _ZERO or not giving_before > _ZERO:
+        raise ValueError("the capacity and the giving it starts from are positive")
+    if not capacity_after > capacity_before:
+        raise ValueError("the declaration speaks of a capacity that rises")
+    if giving_after < _ZERO:
+        raise ValueError("giving is not negative")
+    followed = giving_after * capacity_before
+    in_step = giving_before * capacity_after
+    if followed < in_step:
+        return NARCISSISTIC
+    if followed > in_step:
+        return COMPOUNDING
+    return SELF_AWARE
+
+
+def disposition(exponent: Exponent) -> str:
+    """The disposition of an entity whose giving is ``capacity ** exponent``.
+
+    Below 1 a rise in capacity is followed by a smaller rise in giving, at 1 by
+    the same, above 1 by a larger. The power form is this module's, not
+    declared.
+    """
+    power = _exponent(exponent)
+    if power < 1:
+        return NARCISSISTIC
+    if power > 1:
+        return COMPOUNDING
+    return SELF_AWARE
+
+
+def used_on_self(capacity: GroundedRational, exponent: Exponent) -> GroundedRational:
+    """What an entity's giving falls short of its capacity by: ``capacity - capacity ** exponent``, or zero.
+
+    The declared reason a narcissistic entity's giving rises less than its
+    capacity: "some of the love capacity is used on themselves". Zero wherever
+    the giving is not short, which in the power form includes every
+    narcissistic entity below capacity 1.
+    """
+    short = _amount(capacity, "capacity") - power_ability(capacity, exponent)
+    return short if short > _ZERO else _ZERO
+
+
+def compounded(capacity: GroundedRational, exponent: Exponent) -> GroundedRational:
+    """What an entity's giving exceeds its capacity by: ``capacity ** exponent - capacity``, or zero."""
+    over = power_ability(capacity, exponent) - _amount(capacity, "capacity")
+    return over if over > _ZERO else _ZERO
+
+
+def capacities_after(
+    network: LoveNetwork,
+    self_lift: Optional[Mapping[str, GroundedRational]] = None,
+    giver_return: GroundedRational = _ZERO,
+) -> Dict[str, GroundedRational]:
+    """Capacities one round later, with two things a network leaves out.
+
+    ``self_lift[entity]`` is a proportion by which an entity raises itself:
+    love used on oneself, read as landing the way any love lands.
+    ``giver_return`` is the share of what an entity gives that is added to its
+    own capacity: one form for "love is compounding". Neither is declared to
+    work this way. With neither, this is ``network.step().capacity``.
+    """
+    lifts = {} if self_lift is None else dict(self_lift)
+    for entity, value in lifts.items():
+        if entity not in network.capacity:
+            raise ValueError(f"self_lift names an unknown entity: {entity}")
+        if _amount(value, "a self lift") < _ZERO:
+            raise ValueError("a self lift is not negative")
+    if _amount(giver_return, "giver_return") < _ZERO:
+        raise ValueError("giver_return is not negative")
+    return {
+        entity: value
+        + network.received(entity)
+        + value * lifts.get(entity, _ZERO)
+        + giver_return * network.given(entity)
+        for entity, value in network.capacity.items()
+    }
