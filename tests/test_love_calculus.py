@@ -698,3 +698,53 @@ def test_malformed_choices_are_refused() -> None:
         gc.reached_along(ONE, (ONE, ONE), (ONE,))
     with pytest.raises(ValueError):
         gc.reached_along(ZERO, (ONE,), (ONE,))
+
+
+# whether a convergent choice needs keeping
+# --------------------------------------------------------------------------
+
+
+def test_a_choice_that_is_strictly_best_is_returned_to_and_one_that_is_only_harmless_is_not() -> None:
+    uses = {"none": ZERO, "half": HALF, "all": ONE}
+    goals = {"recalcitrant": Q(-1), "narcissistic": HALF, "average": ONE, "compounding": Q(2)}
+    for lift, self_lift in product((Q(1, 4), ONE, Q(5)), (ZERO, HALF)):
+        # Multiplicative: what is taken in is scaled by the share used, so giving all is the one best choice.
+        multiplied = {name: gc.growth_factor(lift, use, self_lift) for name, use in uses.items()}
+        assert gc.best_for_capacity(multiplied) == ("all",)
+        # Plain: an entity's own giving does not enter, and nothing picks one use out.
+        plain = {name: gc.growth_factor(lift, ONE, self_lift) for name in uses}
+        assert gc.best_for_capacity(plain) == ("none", "half", "all")
+        assert gc.best_for_capacity({n: gc.growth_factor(lift, g, self_lift) for n, g in goals.items()}) == ("compounding",)
+        # Taking or refusing what is offered.
+        for receptiveness, choice in ((Q(-1), ("refuse",)), (ZERO, ("take", "refuse")), (HALF, ("take",))):
+            options = {
+                "take": gc.growth_factor(lift, receptiveness, self_lift),
+                "refuse": gc.growth_factor(ZERO, receptiveness, self_lift),
+            }
+            assert gc.best_for_capacity(options) == choice
+    # Alone, no goal is picked out.
+    assert gc.best_for_capacity({n: gc.growth_factor(ZERO, g, HALF) for n, g in goals.items()}) == tuple(goals)
+    # The best choice is the same from every capacity: nothing has to be remembered to find it again.
+    for capacity in (Q(1, 8), ONE, Q(1000)):
+        after = {name: gc.respond(capacity, ONE, use) for name, use in uses.items()}
+        assert max(after, key=lambda name: after[name]) == "all"
+    with pytest.raises(ValueError):
+        gc.best_for_capacity({})
+
+
+def test_a_lapse_is_returned_from_at_once_and_stays_in_the_capacity() -> None:
+    offers = (ONE,) * 5
+    steady = gc.reached_along(ONE, offers, (ONE,) * 5)
+    assert steady == Q(32)
+    # Two rounds of giving nothing, under the multiplicative reading, wherever they fall.
+    lapses = (
+        (ZERO, ZERO, ONE, ONE, ONE), (ONE, ZERO, ZERO, ONE, ONE), (ONE, ONE, ONE, ZERO, ZERO), (ZERO, ONE, ONE, ONE, ZERO)
+    )
+    assert {gc.reached_along(ONE, offers, run) for run in lapses} == {Q(8)}
+    assert steady / Q(8) == gc.goal_gap(ONE, ONE, ZERO, 2) == Q(4)
+    # After the return the gap neither closes nor widens.
+    for more in (1, 4, 9):
+        longer = (ONE,) * (5 + more)
+        kept = gc.reached_along(ONE, longer, (ONE,) * (5 + more))
+        lapsed = gc.reached_along(ONE, longer, lapses[0] + (ONE,) * more)
+        assert kept / lapsed == Q(4)

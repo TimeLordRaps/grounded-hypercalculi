@@ -1053,3 +1053,28 @@ def reached_along(
     for lift, receptiveness in zip(offers, receptivenesses):
         factor *= _fraction(growth_factor(lift, receptiveness, self_lift))
     return capacity * _grounded(factor)
+
+
+def best_for_capacity(factors: Mapping[str, GroundedRational]) -> Tuple[str, ...]:
+    """The choices that raise an entity's own capacity most in one round: every name whose growth factor is largest.
+
+    USER-DECLARED (Tyler Roost, 2026-12-04): "if the convergence is guaranteed
+    for self improvement through intelligence amplification, then maintaining
+    convergent goals is not even necessary because the agent always converges
+    back to it".
+
+    A growth factor does not depend on the capacity it multiplies, so the
+    answer is the same from every state and needs nothing remembered. Where one
+    name is returned, an entity that seeks capacity and has lapsed from that
+    choice comes back to it by working it out again. Where several are
+    returned, nothing brings it back to any one of them: a choice that is only
+    harmless is not returned to. The return is in the choice. The rounds
+    lapsed stay in the capacity, as ``goal_gap`` over those rounds.
+    """
+    items = dict(factors)
+    if not items:
+        raise ValueError("there is nothing to choose between")
+    for name, value in items.items():
+        _amount(value, f"the growth factor of {name}")
+    best = max(items.values())
+    return tuple(name for name, value in items.items() if value == best)
