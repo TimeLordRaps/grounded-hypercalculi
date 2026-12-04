@@ -10,6 +10,7 @@ from itertools import product
 
 import pytest
 
+import grounded_hypercalculi as gc
 from grounded_hypercalculi import (
     OMEGA,
     GroundedRational as Q,
@@ -248,3 +249,128 @@ def test_malformed_networks_and_arguments_are_refused() -> None:
         ability_from_power(Q(2), -1)
     with pytest.raises(ValueError):
         reach_floor(ZERO, HALF)
+
+
+# --------------------------------------------------------------------------
+# normalizing to one
+# --------------------------------------------------------------------------
+
+GROUPS = (
+    {"small": Q(1), "middle": Q(2), "large": Q(4)},
+    {"a": Q(3), "b": Q(3), "c": Q(3)},
+    {"a": Q(1, 2), "b": Q(5), "c": Q(7, 3), "d": Q(9)},
+)
+
+
+def sign(value: Q) -> int:
+    return (value > ZERO) - (value < ZERO)
+
+
+def test_proportional_steps_spread_capacity_by_ratio_about_one() -> None:
+    spread = gc.geometric_spread(ONE, 4)
+    assert spread == {Q(1, 16): 1, Q(1, 4): 4, ONE: 6, Q(4): 4, Q(16): 1}
+    histories = sum(spread.values())
+    assert histories == 2**4
+    # A capacity and its reciprocal are equally common, and nothing reaches zero.
+    assert all(spread[ONE / capacity] == count for capacity, count in spread.items())
+    assert min(spread) > ZERO
+    # The middle is exactly 1; the average is above it: (5/4) ** 4.
+    average = sum((capacity * Q(count) for capacity, count in spread.items()), ZERO) / Q(histories)
+    assert average == Q(625, 256)
+    assert gc.compare_to_geometric_mean({"low": Q(1, 4), "mid": ONE, "high": Q(4)}, "mid") == 0
+    assert gc.compare_to_geometric_mean({"low": Q(1, 4), "mid": ONE, "high": Q(4)}, "high") == 1
+
+
+def test_with_equal_use_a_source_is_whoever_holds_more_of_the_ability_than_of_the_capacity() -> None:
+    for capacities, exponent in product(GROUPS, (0, 1, 2, 3)):
+        scale = Q(1, 64)
+        society = gc.uniform_society(capacities, exponent, scale=scale)
+        total = sum(capacities.values(), ZERO)
+        total_ability = sum((capacity_power(value, exponent) for value in capacities.values()), ZERO)
+        for entity in capacities:
+            gap = gc.ability_share(capacities, entity, exponent) - gc.capacity_share(capacities, entity)
+            assert society.net_flow(entity) == scale * total * total_ability * gap
+
+
+def capacity_power(value: Q, exponent: int) -> Q:
+    result = ONE
+    for _ in range(exponent):
+        result = result * value
+    return result
+
+
+def test_what_a_capacity_above_the_group_means_depends_on_how_ability_rises_with_capacity() -> None:
+    capacities = GROUPS[0]
+    flat = gc.uniform_society(capacities, 0, scale=Q(1, 8))
+    assert [flat.net_flow(e) for e in capacities] == [HALF, Q(1, 8), Q(-5, 8)]
+    # Ability in step with capacity: size says nothing, everyone is even.
+    level = gc.uniform_society(capacities, 1, scale=Q(1, 16))
+    assert all(level.net_flow(e) == ZERO for e in capacities)
+    steep = gc.uniform_society(capacities, 2, scale=Q(1, 64))
+    assert [steep.net_flow(e) for e in capacities] == [Q(-7, 32), Q(-7, 32), Q(7, 16)]
+
+
+def test_with_ability_in_step_with_capacity_a_source_uses_more_of_it_than_those_it_could_love() -> None:
+    uses_by_group = (
+        {"small": HALF, "middle": Q(1, 4), "large": Q(3, 4)},
+        {"a": ONE, "b": ZERO, "c": HALF},
+        {"a": Q(1, 3), "b": Q(1, 3), "c": Q(1, 3), "d": Q(2, 3)},
+    )
+    scale = Q(1, 16)
+    for capacities, uses in zip(GROUPS, uses_by_group):
+        society = gc.uniform_society(capacities, 1, uses, scale)
+        total = sum(capacities.values(), ZERO)
+        for entity, capacity in capacities.items():
+            lead = uses[entity] - gc.reference_use(capacities, uses, entity)
+            assert society.net_flow(entity) == scale * capacity * (total - capacity) * lead
+            assert sign(society.net_flow(entity)) == sign(lead)
+
+
+def test_the_same_entity_with_the_same_decision_is_a_source_in_one_group_and_a_sink_in_another() -> None:
+    capacities = {"x": Q(2), "a": Q(2), "b": Q(4)}
+    among_the_sparing = gc.uniform_society(capacities, 1, {"x": HALF, "a": Q(1, 4), "b": Q(1, 4)}, Q(1, 16))
+    among_the_generous = gc.uniform_society(capacities, 1, {"x": HALF, "a": Q(3, 4), "b": Q(3, 4)}, Q(1, 16))
+    assert among_the_sparing.net_flow("x") == Q(3, 16)
+    assert among_the_generous.net_flow("x") == Q(-3, 16)
+
+
+def test_a_measure_normalized_to_its_group_cannot_see_how_much_the_group_loves() -> None:
+    capacities = {"x": Q(2), "a": Q(2), "b": Q(4)}
+    barely = gc.uniform_society(capacities, 1, {e: Q(1, 10) for e in capacities}, Q(1, 16))
+    fully = gc.uniform_society(capacities, 1, {e: ONE for e in capacities}, Q(1, 16))
+    for society in (barely, fully):
+        assert all(society.net_flow(e) == ZERO for e in capacities)
+    assert gc.growth_rate(barely) == Q(1, 32)
+    assert gc.growth_rate(fully) == Q(5, 16)
+
+
+def test_capacity_records_being_loved_unless_love_is_multiplicative_and_then_it_records_giving() -> None:
+    equal = {"generous": ONE, "middling": ONE, "sparing": ONE}
+    uses = {"generous": ONE, "middling": HALF, "sparing": Q(1, 4)}
+    plain = gc.uniform_society(equal, 0, uses, HALF)
+    assert plain.step().capacity == {"generous": Q(11, 8), "middling": Q(13, 8), "sparing": Q(7, 4)}
+    multiplied = gc.uniform_society(equal, 0, uses, HALF, multiplicative=True)
+    assert multiplied.step().capacity == {"generous": Q(11, 8), "middling": Q(21, 16), "sparing": Q(19, 16)}
+    for rounds in (1, 3, 6):
+        after_plain = integrate(plain, rounds)[-1].capacity
+        after_multiplied = integrate(multiplied, rounds)[-1].capacity
+        # Plain: the one who gives most ends below the group. Multiplicative: above it.
+        assert gc.compare_to_geometric_mean(after_plain, "generous") == -1
+        assert gc.compare_to_geometric_mean(after_plain, "sparing") == 1
+        assert gc.compare_to_geometric_mean(after_multiplied, "generous") == 1
+        assert gc.compare_to_geometric_mean(after_multiplied, "sparing") == -1
+
+
+def test_malformed_groups_are_refused() -> None:
+    with pytest.raises(ValueError):
+        gc.uniform_society({"only": ONE})
+    with pytest.raises(ValueError):
+        gc.uniform_society({"a": ONE, "b": ONE}, uses={"a": ONE})
+    with pytest.raises(ValueError):
+        gc.uniform_society({"a": ONE, "b": ONE}, uses={"a": ONE, "b": Q(3, 2)})
+    with pytest.raises(ValueError):
+        gc.uniform_society({"a": ONE, "b": ONE}, exponent=-1)
+    with pytest.raises(ValueError):
+        gc.geometric_spread(ZERO, 3)
+    with pytest.raises(ValueError):
+        gc.capacity_share({"a": ONE, "b": ZERO}, "a")

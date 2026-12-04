@@ -507,3 +507,143 @@ def global_share_under_power(
     if share > _ONE:
         return _ONE
     return share
+
+
+# ---------------------------------------------------------------------------
+# Normalizing to one: what a capacity says relative to its group.
+# ---------------------------------------------------------------------------
+
+
+def _power(base: GroundedRational, exponent: int) -> GroundedRational:
+    if type(exponent) is not int or exponent < 0:
+        raise ValueError("the exponent must be a nonnegative integer")
+    value = _ONE
+    for _ in range(exponent):
+        value = value * base
+    return value
+
+
+def _positive_capacities(capacities: Mapping[str, GroundedRational]) -> Dict[str, GroundedRational]:
+    items = dict(capacities)
+    if len(items) < 2:
+        raise ValueError("a group needs at least two entities")
+    for entity, value in items.items():
+        if not _amount(value, f"the capacity of {entity}") > _ZERO:
+            raise ValueError("a capacity is positive")
+    return items
+
+
+def geometric_spread(lift: GroundedRational, rounds: int) -> Dict[GroundedRational, int]:
+    """Capacities after ``rounds`` proportional steps from 1, counted over every history.
+
+    Each step multiplies by ``1 + lift`` or divides by it. The number of steps
+    up is spread evenly about the middle, as a sum of many small things is. The
+    capacity is ``(1 + lift)`` to the power of ups less downs, so it is spread
+    by ratio: a capacity and its reciprocal are equally common, the middle is
+    exactly 1, the average is above 1, and no history reaches 0.
+    """
+    if type(rounds) is not int or rounds < 0:
+        raise ValueError("rounds must be a nonnegative integer")
+    if not _amount(lift, "lift") > _ZERO:
+        raise ValueError("lift is positive")
+    factor = _fraction(_ONE + lift)
+    counts: Dict[GroundedRational, int] = {}
+    ways = 1
+    for ups in range(rounds + 1):
+        counts[_grounded(factor ** (2 * ups - rounds))] = ways
+        ways = ways * (rounds - ups) // (ups + 1)
+    return counts
+
+
+def compare_to_geometric_mean(capacities: Mapping[str, GroundedRational], entity: str) -> int:
+    """1, 0 or -1 as the entity stands above, at or below its group's geometric mean.
+
+    Decided exactly, by comparing the capacity to the power of the group's
+    size with the product of the capacities. This is the reading of "above 1"
+    and "below 1" once capacities are normalized by ratio.
+    """
+    items = _positive_capacities(capacities)
+    product = Fraction(1)
+    for value in items.values():
+        product *= _fraction(value)
+    own = _fraction(items[entity]) ** len(items)
+    return (own > product) - (own < product)
+
+
+def capacity_share(capacities: Mapping[str, GroundedRational], entity: str) -> GroundedRational:
+    """The entity's share of the group's total capacity."""
+    items = _positive_capacities(capacities)
+    return items[entity] / sum(items.values(), _ZERO)
+
+
+def ability_share(capacities: Mapping[str, GroundedRational], entity: str, exponent: int) -> GroundedRational:
+    """The entity's share of the group's total ability, where ability is ``capacity ** exponent``."""
+    items = _positive_capacities(capacities)
+    return _power(items[entity], exponent) / sum((_power(value, exponent) for value in items.values()), _ZERO)
+
+
+def reference_use(
+    capacities: Mapping[str, GroundedRational], uses: Mapping[str, GroundedRational], entity: str
+) -> GroundedRational:
+    """The use of ability of the others an entity could love, averaged by their capacity.
+
+    This is the level an entity's own use is compared with: above it the
+    entity is a source in ``uniform_society`` at exponent 1, below it a sink.
+    """
+    items = _positive_capacities(capacities)
+    others = [other for other in items if other != entity]
+    weight = sum((items[other] for other in others), _ZERO)
+    return sum((items[other] * _amount(uses[other], "a use") for other in others), _ZERO) / weight
+
+
+def uniform_society(
+    capacities: Mapping[str, GroundedRational],
+    exponent: int = 1,
+    uses: Optional[Mapping[str, GroundedRational]] = None,
+    scale: GroundedRational = _ONE,
+    multiplicative: bool = False,
+) -> LoveNetwork:
+    """A group in which everyone consents to everyone and offers every other the same lift.
+
+    An entity's ability is ``scale * capacity ** exponent`` and it offers the
+    share ``uses[entity]`` of it, all of it where no uses are given. With
+    ``multiplicative`` each receiver takes in the share equal to its own use,
+    so one who gives nothing takes nothing in.
+
+    Two identities follow, and the tests check them on exact rationals. With
+    equal uses, an entity's net flow is ``scale`` times total capacity times
+    total ability times (its ability share less its capacity share). At
+    exponent 1 that is zero for everyone, and with unequal uses the net flow is
+    ``scale * capacity * (capacity of the others) * (own use - reference_use)``.
+    """
+    items = _positive_capacities(capacities)
+    if not _amount(scale, "scale") > _ZERO:
+        raise ValueError("scale is positive")
+    share = {entity: _ONE for entity in items} if uses is None else dict(uses)
+    if set(share) != set(items):
+        raise ValueError("uses must name exactly the entities of the group")
+    for value in share.values():
+        if _amount(value, "a use") < _ZERO or value > _ONE:
+            raise ValueError("a use of ability is a share from 0 to 1")
+    names = tuple(items)
+    lift = {
+        (giver, receiver): scale * _power(items[giver], exponent) * share[giver]
+        for giver in names for receiver in names if giver != receiver
+    }
+    consent = frozenset((receiver, giver) for giver in names for receiver in names if giver != receiver)
+    resonance = (
+        {(giver, receiver): share[receiver] for giver in names for receiver in names if giver != receiver}
+        if multiplicative else {}
+    )
+    return LoveNetwork(items, lift, consent, resonance)
+
+
+def growth_rate(network: LoveNetwork) -> GroundedRational:
+    """The love received in one round over the group's total capacity.
+
+    Unlike a net flow or a capacity normalized to its group, this does not
+    average out: a group in which everyone is even can still grow fast or not
+    at all.
+    """
+    received = sum((network.received(entity) for entity in network.capacity), _ZERO)
+    return received / sum(network.capacity.values(), _ZERO)
