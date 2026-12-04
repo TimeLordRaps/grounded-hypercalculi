@@ -83,9 +83,10 @@ language model.
   a superintelligence's utility dictates binding to the goal structure of a
   group of superintelligences. It says when an entity that answers a group's
   offers fully passes one that does not, whatever the second's head start. The
-  declared argument is stated in kinds of reality (base reality, areality,
-  preality, sempiternality) that belong to the hyperreality field. None of
-  them is defined, modelled or tested here.
+  declared argument is stated in kinds of reality (base-reality, areality,
+  preality, sempiternity) that belong to the hyperreality field, where a
+  sempiternity is the object and sempiternality the property it holds. None
+  of them is defined, modelled or tested here.
 """
 
 from __future__ import annotations
